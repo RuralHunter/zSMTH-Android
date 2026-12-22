@@ -30,6 +30,9 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -37,6 +40,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UnsupportedEncodingException;
+import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
+import java.nio.charset.CodingErrorAction;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -56,6 +62,7 @@ import io.reactivex.functions.Predicate;
 import io.reactivex.schedulers.Schedulers;
 import okhttp3.Cache;
 import okhttp3.Interceptor;
+import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -79,6 +86,8 @@ public class SMTHHelper {
 
   // WWW service of SMTH, but actually most of services are actually from nForum
   static private final String SMTH_WWW_URL = "https://www.newsmth.net/";
+  static private final String SMTH_WWW_HOST = "www.newsmth.net";
+  static private final String SMTH_WWW_ORIGIN = "https://www.newsmth.net";
   static private final String SMTH_IMAGE_PREFIX_CDN = "https://static.newsmth.net";
   static private final String SMTH_IMAGE_PREFIX_DIRECT = "https://www.newsmth.net";
   // Mobile service of SMTH; this is used for webchat sharing & open in browser
@@ -113,6 +122,27 @@ public class SMTHHelper {
       Log.d("DecodeResponseFromWWW", e.toString());
     }
     return result;
+  }
+
+  public static String DecodeResponseFromWWW(ResponseBody responseBody) throws IOException {
+    byte[] bytes = responseBody.bytes();
+    MediaType mediaType = responseBody.contentType();
+    Charset charset = mediaType != null ? mediaType.charset() : null;
+    if (charset != null) {
+      String name = charset.name();
+      if ("GB2312".equalsIgnoreCase(name) || "GBK".equalsIgnoreCase(name)) {
+        charset = Charset.forName("GB18030");
+      }
+      return new String(bytes, charset);
+    }
+    try {
+      return Charset.forName("UTF-8").newDecoder()
+          .onMalformedInput(CodingErrorAction.REPORT)
+          .onUnmappableCharacter(CodingErrorAction.REPORT)
+          .decode(ByteBuffer.wrap(bytes)).toString();
+    } catch (Exception e) {
+      return new String(bytes, Charset.forName("GB18030"));
+    }
   }
 
   // protected constructor, can only be called by getInstance
@@ -152,8 +182,17 @@ public class SMTHHelper {
 
     mHttpClient = new OkHttpClient().newBuilder().sslSocketFactory(sslContext.getSocketFactory(),trustAllManager).addInterceptor(logging).addInterceptor(new Interceptor() {
       @Override public Response intercept(Chain chain) throws IOException {
-        Request request = chain.request().newBuilder().header("User-Agent", USER_AGENT).build();
-        return chain.proceed(request);
+        Request original = chain.request();
+        Request.Builder builder = original.newBuilder().header("User-Agent", USER_AGENT);
+        if (SMTH_WWW_HOST.equals(original.url().host())) {
+          builder.header("X-Requested-With", "XMLHttpRequest")
+              .header("X-NForum-Desktop", "85");
+          String method = original.method();
+          if (!"GET".equals(method) && !"HEAD".equals(method)) {
+            builder.header("Origin", SMTH_WWW_ORIGIN);
+          }
+        }
+        return chain.proceed(builder.build());
       }
     }).addNetworkInterceptor(new Interceptor() {
       // for error response, do not cache its content
@@ -849,61 +888,94 @@ public class SMTHHelper {
 
   public static List<Board> ParseFavoriteBoardsFromWWW(String content) {
     List<Board> boards = new ArrayList<>();
-
-//    o.f(1,'次常用版面 ',5,'');
-//    o.o(false,1,134,84878,'[生活]','AutoWorld','汽车世界','solorist freshcool hairstal alba',13450,133,2);
-//    o.o(false,1,1250,435,'[学科]','ChildEducation','儿童教育','cococi',391,1249,0);
-//    o.o(true,1,678,59144,'[供求]','SecondHand','二手货交易','[目录]',981,677,0);
-//    o.o(false,1,1108,87992,'[游戏]','TVGame','视频游戏','ibriano',68756,1107,0);
-
-    final String error_msg = "您还没有登录，或者长时间没有动作，请您重新登录";
-    if (content.contains(error_msg)) {
-      Board board = new Board();
-      board.initAsInvalid(error_msg + "！\n" + "登录后，请点击右上角'刷新'收藏夹内容。");
-      boards.add(board);
-
+    if (content == null) {
       return boards;
     }
 
-    // 先提取用户创建的目录
-    // o.f(1,'次常用版面 ',5,'');
-    Pattern pattern = Pattern.compile("o\\.f\\((\\d+),'([^']+)',\\d+,''\\);");
-    Matcher matcher = pattern.matcher(content);
-    while (matcher.find()) {
-      Board board = new Board();
-      board.initAsFolder(matcher.group(1), matcher.group(2));
-
-//      Log.d(TAG, board.toString());
-      boards.add(board);
-    }
-
-    // 再提取收藏的版面, 或者系统的二级目录
-    // o.o(false,1,998,22156,'[站务]','Ask','新用户疑难解答','haning BJH',733,997,0);
-    // o.o(true,1,678,59144,'[供求]','SecondHand','二手货交易','[目录]',981,677,0);
-    pattern = Pattern.compile("o\\.o\\((\\w+),\\d+,(\\d+),\\d+,'\\[([^']+)\\]','([^']+)','([^']+)','([^']*)',\\d+,\\d+,\\d+\\)");
-    matcher = pattern.matcher(content);
-    while (matcher.find()) {
-      String boardType = matcher.group(1);
-//      String boardID = matcher.group(2);
-      String category = matcher.group(3);
-      String engName = matcher.group(4);
-      String chsName = matcher.group(5);
-      String moderator = matcher.group(6);
-
-      Board board = new Board();
-      if(TextUtils.equals(boardType, "true") || TextUtils.equals(moderator, "[目录]")) {
-        // o.o(true,1,1368,0,'[数码]','SmartLife','智能生活','[目录]',0,1367,0);
-        board.initAsSection(engName, chsName);
-      } else {
-        board.initAsBoard(engName, chsName, category, moderator);
+    String trimmed = content.trim();
+    if (!trimmed.startsWith("[")) {
+      String message = "加载收藏夹失败";
+      try {
+        JSONObject object = new JSONObject(trimmed);
+        String ajaxMsg = object.optString("ajax_msg", "");
+        if (!TextUtils.isEmpty(ajaxMsg)) {
+          message = ajaxMsg;
+        }
+      } catch (JSONException e) {
+        Log.e(TAG, "ParseFavoriteBoardsFromWWW: " + e);
       }
-
-//      Log.d(TAG, board.toString());
+      Board board = new Board();
+      board.initAsInvalid(message + "\n" + "登录后，请点击右上角'刷新'收藏夹内容。");
       boards.add(board);
+      return boards;
     }
 
-//    Log.d(TAG, boards.toString());
+    // [{"t":"<a href=\"/nForum/board/XXX\" title=\"...\">中文名</a>"},
+    //  {"t":"<a href=\"javascript:void(0)\">目录名</a>","id":"f-1"}]
+    try {
+      JSONArray rows = new JSONArray(trimmed);
+      for (int i = 0; i < rows.length(); i++) {
+        JSONObject row = rows.optJSONObject(i);
+        if (row == null) {
+          continue;
+        }
+        String t = row.optString("t", "");
+        String id = row.optString("id", "");
+        Document doc = Jsoup.parse(t);
+        Elements anchors = doc.select("a[href]");
+        if (anchors.isEmpty()) {
+          continue;
+        }
+        Element anchor = anchors.first();
+        String href = anchor.attr("href");
+        String name = anchor.text().trim();
+        if (TextUtils.isEmpty(name)) {
+          String title = anchor.attr("title").trim();
+          int slash = title.indexOf('/');
+          if (slash >= 0 && slash + 1 < title.length()) {
+            name = title.substring(slash + 1);
+          } else {
+            name = title;
+          }
+        }
+
+        String engName = extractPathSegment(href, "/nForum/board/");
+        String sectionName = extractPathSegment(href, "/nForum/section/");
+        Board board = new Board();
+        if (href.startsWith("javascript:")) {
+          board.initAsFolder(TextUtils.isEmpty(id) ? href : id, name);
+        } else if (!TextUtils.isEmpty(engName)) {
+          board.initAsBoard(engName, name, "收藏", "");
+        } else if (!TextUtils.isEmpty(sectionName)) {
+          String sectionId = !TextUtils.isEmpty(id) ? id : "s-" + sectionName;
+          board.initAsSection(sectionId, name);
+        } else {
+          continue;
+        }
+        boards.add(board);
+      }
+    } catch (JSONException e) {
+      Log.e(TAG, "ParseFavoriteBoardsFromWWW: " + e);
+    }
+
     return boards;
+  }
+
+  private static String extractPathSegment(String url, String prefix) {
+    int start = url.indexOf(prefix);
+    if (start < 0) {
+      return "";
+    }
+    start += prefix.length();
+    int end = url.length();
+    for (int i = start; i < url.length(); i++) {
+      char c = url.charAt(i);
+      if (c == '/' || c == '?' || c == '#') {
+        end = i;
+        break;
+      }
+    }
+    return url.substring(start, end);
   }
 
   // sample input: mailbox_response.html, refer_at_posts.html
@@ -1103,18 +1175,32 @@ public class SMTHHelper {
     }
   }
 
-  public static List<Board> LoadFavoriteBoardsInFolder(final String path) {
-    Iterable<Board> its = SMTHHelper.getInstance().wService.getFavoriteBoardsInFolder(path).flatMap(new Function<ResponseBody, Observable<Board>>() {
+  private static String getFavoriteBoardsUid() {
+    if (SMTHApplication.activeUser != null) {
+      String id = SMTHApplication.activeUser.getId();
+      if (!TextUtils.isEmpty(id) && !TextUtils.equals(id, "guest")) {
+        return id;
+      }
+    }
+    String username = Settings.getInstance().getUsername();
+    if (!TextUtils.isEmpty(username)) {
+      return username;
+    }
+    return "guest";
+  }
+
+  private static List<Board> LoadFavoriteBoardsFromWWW(final String path, final String root) {
+    final String uid = getFavoriteBoardsUid();
+    Iterable<Board> its = SMTHHelper.getInstance().wService.getFavoriteBoards(uid, root).flatMap(new Function<ResponseBody, Observable<Board>>() {
       @Override public Observable<Board> apply(@NonNull ResponseBody responseBody) throws Exception {
         try {
-          String response = SMTHHelper.DecodeResponseFromWWW(responseBody.bytes());
-          // Log.d(TAG, response);
+          String response = SMTHHelper.DecodeResponseFromWWW(responseBody);
           List<Board> boards = SMTHHelper.ParseFavoriteBoardsFromWWW(response);
           return Observable.fromIterable(boards);
         } catch (Exception e) {
           Log.e(TAG, "Failed to load favorite {" + path + "}");
           Log.e(TAG, Log.getStackTraceString(e));
-          return null;
+          return Observable.<Board>empty();
         }
       }
     }).blockingIterable();
@@ -1126,27 +1212,12 @@ public class SMTHHelper {
     return results;
   }
 
+  public static List<Board> LoadFavoriteBoardsInFolder(final String path) {
+    return LoadFavoriteBoardsFromWWW(path, TextUtils.isEmpty(path) ? "list-favor" : path);
+  }
+
   public static List<Board> LoadFavoriteBoardsInSection(final String path) {
-    Iterable<Board> its = SMTHHelper.getInstance().wService.getFavoriteBoardsInSection(path).flatMap(new Function<ResponseBody, Observable<Board>>() {
-      @Override public Observable<Board> apply(@NonNull ResponseBody responseBody) throws Exception {
-        try {
-          String response = SMTHHelper.DecodeResponseFromWWW(responseBody.bytes());
-          // Log.d(TAG, response);
-          List<Board> boards = SMTHHelper.ParseFavoriteBoardsFromWWW(response);
-          return Observable.fromIterable(boards);
-        } catch (Exception e) {
-          Log.e(TAG, "Failed to load favorite {" + path + "}");
-          Log.e(TAG, Log.getStackTraceString(e));
-          return null;
-        }
-      }
-    }).blockingIterable();
-
-    List<Board> results = MakeList.makeList(its);
-
-    SaveBoardListToCache(results, BOARD_TYPE_FAVORITE, path);
-
-    return results;
+    return LoadFavoriteBoardsFromWWW(path, TextUtils.isEmpty(path) ? "list-favor" : path);
   }
 
   // load all boards from WWW, recursively

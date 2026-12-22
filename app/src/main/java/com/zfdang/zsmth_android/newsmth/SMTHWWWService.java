@@ -14,6 +14,7 @@ import retrofit2.http.Headers;
 import retrofit2.http.POST;
 import retrofit2.http.Path;
 import retrofit2.http.Query;
+import retrofit2.http.Url;
 import io.reactivex.Observable;
 
 /**
@@ -33,16 +34,11 @@ public interface SMTHWWWService {
     @GET("/nForum/user/ajax_logout.json")
     Observable<AjaxResponse> logout();
 
-    // 用户在收藏夹里创建的目录
-    // http://www.newsmth.net/bbsfav.php?select=1
-    @GET("/bbsfav.php")
-    Observable<ResponseBody> getFavoriteBoardsInFolder(@Query("select") String path);
-
-    // 收藏夹里的二级版面
-    // https://www.newsmth.net/bbsdoc.php?board=SecondHand
-    //   ==> bbsboa.php?group=5&group2=677
-    @GET("/bbsdoc.php")
-    Observable<ResponseBody> getFavoriteBoardsInSection(@Query("board") String boardEngName);
+    // 收藏夹目录/版面列表
+    // 根目录 root=list-favor，子目录/二级目录使用条目返回的 id，如 f-1、s-SecondHand
+    @Headers({"X-Requested-With:XMLHttpRequest", "X-NForum-Desktop: 85"})
+    @GET("/nForum/flist.json")
+    Observable<ResponseBody> getFavoriteBoards(@Query("uid") String uid, @Query("root") String root);
 
     @GET("/nForum/section/{section}?ajax")
     Observable<ResponseBody> getBoardsBySection(@Path("section") String section);
@@ -103,7 +99,7 @@ public interface SMTHWWWService {
     Observable<UserStatus> queryActiveUserStatus();
 
     @FormUrlEncoded
-    @Headers("X-Requested-With:XMLHttpRequest")
+    @Headers({"X-Requested-With:XMLHttpRequest", "X-NForum-Desktop: 85", "Origin: https://www.newsmth.net"})
     @POST("/nForum/fav/op/{favid}.json")
     Observable<AjaxResponse> manageFavoriteBoard(@Path("favid") String favid, @Field("ac") String action, @Field("v") String boardEngName);
 
@@ -139,9 +135,9 @@ public interface SMTHWWWService {
     Observable<AjaxResponse> readReferPosts(@Path("folder") String folder, @Field("index") String mailId);
 
     // http://www.newsmth.net/nForum/mail/inbox/8.json
-    @Headers("X-Requested-With:XMLHttpRequest")
-    @GET("{mail_url}")
-    Observable<AjaxResponse> getMailContent(@Path("mail_url") String mail_url);
+    @Headers({"X-Requested-With:XMLHttpRequest", "X-NForum-Desktop: 85"})
+    @GET
+    Observable<AjaxResponse> getMailContent(@Url String mail_url);
 
     @FormUrlEncoded
     @Headers("X-Requested-With:XMLHttpRequest")
@@ -149,25 +145,26 @@ public interface SMTHWWWService {
     Observable<AjaxResponse> addFriend(
             @Field("id") String userid);
 
-    // http://www.newsmth.net/bbsdel.php?board=Test&id=910916
-    @GET("/bbsdel.php")
-    Observable<ResponseBody> deletePost(@Query("board") String boardEngName, @Query("id") String postID);
+    // http://www.newsmth.net/nForum/article/Test/ajax_delete/910916.json
+    @Headers("X-Requested-With:XMLHttpRequest")
+    @POST("/nForum/article/{boardEngName}/ajax_delete/{postID}.json")
+    Observable<AjaxResponse> deletePost(@Path("boardEngName") String boardEngName, @Path("postID") String postID);
 
     // http://www.newsmth.net/nForum/mail/inbox/ajax_delete.json
     // http://www.newsmth.net/nForum/refer/reply/ajax_delete.json
     // m<mail_id>=on
     @FormUrlEncoded
-    @Headers("X-Requested-With:XMLHttpRequest")
+    @Headers({"X-Requested-With:XMLHttpRequest", "X-NForum-Desktop: 85", "Origin: https://www.newsmth.net"})
     @POST("/nForum/{type}/{folder}/ajax_delete.json")
     Observable<AjaxResponse> deleteMailOrReferPost(@Path("type") String type, @Path("folder") String folder,
                                                    @FieldMap Map<String, String> mail);
 
-    // http://www.newsmth.net/bbsccc.php?do&board=DigiHome&id=575648
-    // target=test&outgo=on
+    // http://www.newsmth.net/nForum/article/Test/ajax_docross/910916.json
     @FormUrlEncoded
-    @POST("/bbsccc.php?do")
-    Observable<ResponseBody> repostPost(@Query("board") String boardEngName,
-                                        @Query("id") String postID, @Field("target") String target, @Field("outgo") String outgo);
+    @Headers("X-Requested-With:XMLHttpRequest")
+    @POST("/nForum/article/{boardEngName}/ajax_docross/{postID}.json")
+    Observable<AjaxResponse> repostPost(@Path("boardEngName") String boardEngName,
+                                        @Path("postID") String postID, @Field("toboard") String target);
 
     @FormUrlEncoded
     @Headers("X-Requested-With:XMLHttpRequest")

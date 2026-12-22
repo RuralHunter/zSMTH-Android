@@ -723,23 +723,20 @@ public class PostListActivity extends SMTHBaseActivity
   public void deletePost(Post post) {
     SMTHHelper helper = SMTHHelper.getInstance();
 
-    helper.wService.deletePost(mTopic.getBoardEngName(), post.getPostID()).map(new Function<ResponseBody, String>() {
-      @Override public String apply(@NonNull ResponseBody responseBody) throws Exception {
-        try {
-          String response = SMTHHelper.DecodeResponseFromWWW(responseBody.bytes());
-          return SMTHHelper.parseDeleteResponse(response);
-        } catch (Exception e) {
-          Log.e(TAG, "call: " + Log.getStackTraceString(e));
-        }
-        return null;
-      }
-    }).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(new Observer<String>() {
+    helper.wService.deletePost(mTopic.getBoardEngName(), post.getPostID())
+        .subscribeOn(Schedulers.io())
+        .observeOn(AndroidSchedulers.mainThread())
+        .subscribe(new Observer<AjaxResponse>() {
       @Override public void onSubscribe(@NonNull Disposable disposable) {
 
       }
 
-      @Override public void onNext(@NonNull String s) {
-          Toast.makeText(PostListActivity.this, s, Toast.LENGTH_LONG).show();
+      @Override public void onNext(@NonNull AjaxResponse ajaxResponse) {
+        if (ajaxResponse.getAjax_st() == AjaxResponse.AJAX_RESULT_OK) {
+          Toast.makeText(PostListActivity.this, ajaxResponse.getAjax_msg(), Toast.LENGTH_SHORT).show();
+        } else {
+          Toast.makeText(PostListActivity.this, ajaxResponse.toString(), Toast.LENGTH_LONG).show();
+        }
       }
 
       @Override public void onError(@NonNull Throwable e) {
@@ -963,33 +960,30 @@ public class PostListActivity extends SMTHBaseActivity
 
   @Override public void OnRePostAction(Post post, String target, String outgo) {
     SMTHHelper helper = SMTHHelper.getInstance();
-    helper.wService.repostPost(mTopic.getBoardEngName(), post.getPostID(), target, outgo).map(new Function<ResponseBody, String>() {
-      @Override public String apply(@NonNull ResponseBody responseBody) throws Exception {
-        try {
-          String response = SMTHHelper.DecodeResponseFromWWW(responseBody.bytes());
-          return SMTHHelper.parseRepostResponse(response);
-        } catch (Exception e) {
-          Log.e(TAG, "call: " + Log.getStackTraceString(e));
-        }
-        return null;
-      }
-    }).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(new Observer<String>() {
-      @Override public void onSubscribe(@NonNull Disposable disposable) {
+    helper.wService.repostPost(mTopic.getBoardEngName(), post.getPostID(), target)
+        .subscribeOn(Schedulers.io())
+        .observeOn(AndroidSchedulers.mainThread())
+        .subscribe(new Observer<AjaxResponse>() {
+          @Override public void onSubscribe(@NonNull Disposable disposable) {
 
-      }
+          }
 
-      @Override public void onNext(@NonNull String s) {
-        Toast.makeText(SMTHApplication.getAppContext(), s, Toast.LENGTH_SHORT).show();
-      }
+          @Override public void onNext(@NonNull AjaxResponse ajaxResponse) {
+            if (ajaxResponse.getAjax_st() == AjaxResponse.AJAX_RESULT_OK) {
+              Toast.makeText(SMTHApplication.getAppContext(), ajaxResponse.getAjax_msg(), Toast.LENGTH_SHORT).show();
+            } else {
+              Toast.makeText(SMTHApplication.getAppContext(), ajaxResponse.toString(), Toast.LENGTH_LONG).show();
+            }
+          }
 
-      @Override public void onError(@NonNull Throwable e) {
-        Toast.makeText(SMTHApplication.getAppContext(), e.toString(), Toast.LENGTH_LONG).show();
-      }
+          @Override public void onError(@NonNull Throwable e) {
+            Toast.makeText(SMTHApplication.getAppContext(), "转贴失败！\n" + e.toString(), Toast.LENGTH_LONG).show();
+          }
 
-      @Override public void onComplete() {
+          @Override public void onComplete() {
 
-      }
-    });
+          }
+        });
   }
 
   public void markPost(Post post) {

@@ -6,10 +6,12 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 
+import com.zfdang.zsmth_android.newsmth.SMTHHelper;
+
 public class WebviewLoginActivity extends SMTHBaseActivity {
 
     private WebView mWebView;
-    private String url = "https://m.newsmth.net/index";
+    private String url = "https://www.newsmth.net/nForum/?_=" + System.currentTimeMillis();
 
     private String username;
     private String password;
@@ -32,6 +34,7 @@ public class WebviewLoginActivity extends SMTHBaseActivity {
         mWebView.getSettings().setSaveFormData(false);
         mWebView.getSettings().setSavePassword(false);
         mWebView.getSettings().setJavaScriptEnabled(true); ///------- 设置javascript 可用
+        mWebView.getSettings().setUserAgentString(SMTHHelper.USER_AGENT);
 
         // https://stackoverflow.com/questions/9602124/enable-horizontal-scrolling-in-a-webview
         mWebView.getSettings().setLoadWithOverviewMode(true);
