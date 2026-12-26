@@ -76,6 +76,9 @@ public class StringUtils {
   }
 
   public static String lookupIPLocationInProfile(String content) {
+    if (content == null) {
+      return "";
+    }
     Pattern myipPattern = Pattern.compile("(\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.)[\\d\\*]+");
     Matcher myipMatcher = myipPattern.matcher(content);
     while (myipMatcher.find()) {

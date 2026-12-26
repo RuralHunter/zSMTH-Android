@@ -183,6 +183,9 @@ public class UserInfo implements Parcelable {
   }
 
   public String getLast_login_time() {
+    if (this.last_login_time == 0) {
+      return "";
+    }
     return formatUnixTime(this.last_login_time);
   }
 
@@ -268,6 +271,9 @@ public class UserInfo implements Parcelable {
 
   public String getStatus() {
     // status : "目前在站上，状态如下：↵<span class='blue'>Web浏览</span> "
+    if (status == null) {
+      return "";
+    }
     return Html.fromHtml(status).toString();
   }
 
