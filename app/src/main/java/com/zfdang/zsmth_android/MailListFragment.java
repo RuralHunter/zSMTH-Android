@@ -262,6 +262,12 @@ public class MailListFragment extends Fragment implements View.OnClickListener {
 
     if (currentPage >= MailListContent.totalPages) {
       // reach the last page, do nothing
+      if (!MailListContent.MAILS.isEmpty()
+          && MailListContent.MAILS.get(MailListContent.MAILS.size() - 1).isCategory
+          && TextUtils.equals(MailListContent.MAILS.get(MailListContent.MAILS.size() - 1).category, ".END.")) {
+        // already marked as end
+        return;
+      }
       Mail mail = new Mail(".END.");
       MailListContent.addItem(mail);
 
